@@ -1,0 +1,34 @@
+# =====================================================================
+#  NoIR ships SOURCE CODE ONLY. No third-party assets are involved at
+#  all - this program touches nobody's models, textures or binaries.
+#
+#  What it CAN leak is the author's machine: absolute paths, the LAN
+#  address the phone talks to, the account name.
+#
+#  READ THIS: .gitignore does NOT physically prevent a commit. It hides
+#  UNTRACKED files. `git add -f` bypasses it, and an already-tracked
+#  file stays tracked. The physical block is tools/check_no_leaks.py,
+#  wired as a pre-commit hook by tools/install_hooks.py. Do not remove it.
+# =====================================================================
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Captured UDP dumps: these contain the sender's LAN address.
+*.pcap
+*.pcapng
+dump_*.hex
+
+# Local notes, opentrack profiles, anything measured on one machine.
+local/
+*.ini
+opentrack-*.ini
+
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
