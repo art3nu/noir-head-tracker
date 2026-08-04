@@ -1,7 +1,10 @@
-# NoIR
+# noir-head-tracker
 
 **Head tracking for games from an iPhone. No infrared camera, no clip on your
 headset, no app to build yourself, nothing to buy.**
+
+*"NoIR" — as in no IR. That is the whole pitch: the infrared hardware is the
+part you don't need.*
 
 Turn your head, the camera in the game turns with you — American Truck
 Simulator, ETS2, DCS, MSFS, anything that speaks TrackIR or FreeTrack.
