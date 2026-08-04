@@ -239,6 +239,13 @@ def run_tracker(args):
         s = sorted(seq)
         return s[min(len(s) - 1, int(len(s) * p))]
 
+    # Rate is counted from the FIRST FRAME, not from startup. Dividing by the
+    # time since launch folds in however long the operator took to pick up the
+    # phone, so a healthy 60 fps stream reported as "33.5/s" and read as a
+    # fault. Measured live on 2026-08-04: the average said 33.5 while the real
+    # instantaneous rate was 60.
+    t_first = None
+
     while True:
         try:
             data, addr = rx.recvfrom(4096)
@@ -286,9 +293,12 @@ def run_tracker(args):
 
         tx.sendto(build_opentrack(v, args.deg, neutral, args.limit), dest)
         n += 1
+        if t_first is None:
+            t_first = now
 
         if now - last >= 3.0:
-            print(f"{n:6d} frames  {n/(now-t0):5.1f}/s   "
+            span = max(now - t_first, 1e-6)
+            print(f"{n:6d} frames  {n/span:5.1f}/s   "
                   f"yaw={v[HEAD_YAW]:+.2f} pitch={v[HEAD_PITCH]:+.2f} "
                   f"roll={v[HEAD_ROLL]:+.2f}", flush=True)
             last = now
