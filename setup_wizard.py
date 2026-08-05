@@ -27,6 +27,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import noir  # noqa: E402 - for read_status; one definition of "phone is live"
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "setup_result.json")
 
@@ -60,34 +63,106 @@ def say(*a):
     print(*a, flush=True)
 
 
+class Aborted(Exception):
+    """No one is answering - stop, do not spin."""
+
+
 def ask(prompt):
+    """EOF means ABORT, not 'the user pressed Enter'.
+
+    Returning "" on EOF read as a plain Enter, so every retry loop that offers
+    "press Enter to measure again" became infinite the moment stdin was closed -
+    running SETUP.bat with no console re-ran step 2 forever. A prompt nobody can
+    answer is a reason to stop.
+    """
     try:
         return input("  " + prompt).strip().lower()
     except EOFError:
-        return ""
+        raise Aborted("stdin closed")
+
+
+def frozen(ys, ps, rs):
+    """Has the pose not changed AT ALL - the signature of a stopped phone.
+
+    Bit-identical floats across hundreds of samples do not happen on a live
+    ARKit feed; even a statue jitters in the third decimal. What does produce
+    them is opentrack replaying its last pose after the phone went quiet.
+    """
+    return len(set(zip(ys, ps, rs))) <= 2
 
 
 def step1_alive(m):
+    """Ask the tracker, not opentrack.
+
+    This step used to read FT_SharedMem and pass if DataID was moving. It
+    always is: opentrack ticks its own pipeline with or without input, and
+    keeps serving the last pose forever once the phone stops. Verified with the
+    phone actually stopped - 148 distinct DataIDs in three seconds, ONE distinct
+    pose, and this step reported "yes - data is flowing". The next step then
+    measured zero wander and called that placement GOOD.
+    """
     say("\n[1/5] Is the phone sending?")
-    ids, ys, ps, rs = sample(m, 3.0)
-    if len(ids) < 5:
-        say("  NO - nothing is arriving.")
-        say("      * open Live Link Face on the phone and leave it on screen")
-        say("      * phone and PC on the same Wi-Fi")
-        say("      * the tracker window must be running (START.bat)")
+    state, s = noir.read_status()
+    if state == "no-tracker":
+        say("  NO - the tracker is not running.")
+        say("      Start it first: double-click \"Head tracking - start\".")
         return False
-    say(f"  yes - data is flowing.")
+    if state == "stale":
+        say(f"  NO - the tracker is running, but the phone stopped "
+            f"{s.get('age_s', '?')}s ago.")
+        say(f"      It did receive {s.get('frames', 0)} frames, so the setup is")
+        say("      right and the stream dropped. Usually one of:")
+        say("      * the phone screen locked, or Live Link Face went to the")
+        say("        background - it must stay open and awake, on charge")
+        say("      * the phone left the Wi-Fi")
+        return False
+
+    # The tracker is receiving. Now check the far end really carries it, since
+    # a live phone and a dead relay look the same from the driver's seat.
+    ids, ys, ps, rs = sample(m, 2.0)
+    if len(ids) < 5:
+        say("  the phone is sending, but opentrack is not running its pipeline.")
+        say("      Press Start in opentrack.")
+        return False
+    if frozen(ys, ps, rs):
+        say("  the phone is sending and opentrack is stuck on one pose.")
+        say("      Press Stop then Start in opentrack.")
+        return False
+    say(f"  yes - {s.get('rate', 0)} frames/s from the phone, and opentrack "
+        f"is passing them on.")
     return True
 
 
 def step2_placement(m):
-    """The gate. Wander at rest cannot be calibrated away."""
+    """The gate. Wander at rest cannot be calibrated away.
+
+    A noise floor read as a quality score has one catastrophic failure mode: no
+    signal at all scores PERFECT. This step once handed a stopped phone
+    "GOOD (0 deg). This placement works." Silence is checked for first, before
+    quietness is treated as a virtue.
+    """
     while True:
         say("\n[2/5] Is the phone placed well?")
         say("      Sit the way you drive. Look at the middle of the screen.")
         ask("Press Enter, then HOLD STILL for ten seconds... ")
+        # Settle first. Pressing Enter means reaching for the keyboard, and
+        # measuring from that instant writes the hand coming back into a
+        # "wander at rest" figure - a systematic error, always upward, in the
+        # one number this whole step turns on.
+        say("  settling...")
+        time.sleep(3.0)
         say("  measuring...")
         ids, ys, ps, rs = sample(m, 10.0)
+
+        state, s = noir.read_status()
+        if state != "live" or frozen(ys, ps, rs):
+            say("  the stream died during the measurement - nothing to judge.")
+            say("      (a stopped phone measures as perfectly steady, which is")
+            say("       why this is checked rather than scored)")
+            if ask("Phone awake again? Enter to retry, or 'skip': ") == "skip":
+                return 999.0
+            continue
+
         spans = {"left/right": max(ys) - min(ys),
                  "up/down": max(ps) - min(ps),
                  "tilt": max(rs) - min(rs)}
@@ -179,6 +254,18 @@ def step5_axes(m):
 
 
 def main():
+    try:
+        return _main()
+    except Aborted:
+        say("\n  stopped - this needs a real console to answer its questions.")
+        say("  Double-click \"Head tracking - SETUP\" on the Desktop.")
+        return 1
+    except KeyboardInterrupt:
+        say("\n  cancelled.")
+        return 1
+
+
+def _main():
     gain_args = "'--gain','4','--expo','1.5','--pitch-gain','5','--pitch-down','1.6','--deadzone','1.5'"
     say("=" * 62)
     say("  HEAD TRACKING - SETUP")

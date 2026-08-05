@@ -8,7 +8,17 @@
 param([string]$Root)
 
 if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
-$Root = $Root.TrimEnd('\')
+# A stray quote, not a stray backslash, is what actually arrives when a caller
+# writes "%~dp0": the trailing backslash escapes the closing quote and this
+# receives  D:\path"  . TrimEnd('\') alone left it in place and every Test-Path
+# below threw "Illegal characters in path". Strip both, and verify rather than
+# trust - a wrong root here fails silently as "missing: SETUP.bat".
+$Root = $Root.Trim().TrimEnd('\', '"').TrimStart('"')
+if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
+    Write-Output ("   bad root: " + $Root)
+    Write-Output "   falling back to this script's own folder"
+    $Root = Split-Path -Parent $PSScriptRoot
+}
 
 $desktop = [Environment]::GetFolderPath('Desktop')
 $shell = New-Object -ComObject WScript.Shell

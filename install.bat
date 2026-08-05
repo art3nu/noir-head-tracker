@@ -9,6 +9,15 @@ setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 title NoIR - install
 
+REM  %~dp0 ALWAYS ends in a backslash, and "C:\some\dir\" hands the receiving
+REM  program  C:\some\dir"  - the backslash escapes the closing quote. Passed
+REM  that way to PowerShell it made every single shortcut fail with "Illegal
+REM  characters in path", which is to say: this installer never once worked.
+REM  It looked fine because make_shortcuts.ps1 had been run on its own, with a
+REM  clean path, rather than through here. Strip the slash before passing it on.
+set "ROOT=%~dp0"
+if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+
 echo.
 echo   noir-head-tracker - install
 echo   ===========================
@@ -24,8 +33,8 @@ if errorlevel 1 (
     echo   [X] Python is not installed.
     echo       Get 3.10-3.12 from python.org and TICK "Add python.exe to PATH".
     set MISSING=1
-  ) else ( set PY=python & echo   [ok] Python )
-) else ( set PY=py & echo   [ok] Python )
+  ) else ( set "PY=python" & echo   [ok] Python )
+) else ( set "PY=py" & echo   [ok] Python )
 
 REM -- opentrack -------------------------------------------------------------
 set OT=
@@ -68,7 +77,7 @@ echo   [ok] self-test passed
 REM -- shortcuts -------------------------------------------------------------
 echo.
 echo   putting shortcuts on the Desktop...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\make_shortcuts.ps1" "%~dp0"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\tools\make_shortcuts.ps1" "%ROOT%"
 if errorlevel 1 (
   echo   [X] could not create shortcuts
   pause

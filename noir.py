@@ -31,7 +31,9 @@ Enhanced". If an axis runs backwards, tick Invert for it in Mapping - that is
 the intended fix, see build_opentrack().
 """
 import argparse
+import json
 import math
+import os
 import socket
 import struct
 import sys
@@ -40,6 +42,21 @@ from collections import deque
 
 LISTEN_PORT = 11111
 OPENTRACK_ADDR = ("127.0.0.1", 4242)
+
+# A heartbeat, because downstream nobody can tell a live channel from a dead one.
+#
+# opentrack keeps incrementing DataID in FT_SharedMem whether or not anything is
+# feeding it, and holds the last pose forever when the phone goes quiet. So a
+# dead phone reads as a PERFECTLY STEADY head - which is not merely wrong, it
+# scores better on a noise check than the best possible setup. The setup wizard
+# awarded a stopped phone "GOOD (0 deg). This placement works."
+#
+# Nothing readable downstream distinguishes the two, so the tracker has to say
+# so itself. Only counts and times go in the file: the phone's address is
+# exactly what must never be written to disk here (see .gitignore).
+STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "status.json")
+STATUS_EVERY = 0.25
 
 # Live Link Face sends head rotation as a normalised -1..1 value. What that maps
 # to in degrees is NOT reliably documented anywhere: the one source claiming
@@ -283,6 +300,16 @@ def run_tracker(args):
     t0 = time.time()
     last = t0
     last_stats = t0
+    # The heartbeat starts life STALE on purpose: between launching the tracker
+    # and the phone's first packet there is a real gap, and during it the honest
+    # answer is "no phone yet", not "fine".
+    t_start = t0
+    last_status = 0.0
+    n_status = 0
+    try:
+        os.remove(STATUS_FILE)
+    except OSError:
+        pass
 
     # Resting pose, measured from real data rather than assumed to be zero.
     calib_buf = []
@@ -328,9 +355,20 @@ def run_tracker(args):
             who = "SIMULATOR" if addr[0].startswith("127.") else "PHONE"
             print(f"{who} CONNECTED: {addr[0]}  subject={got['subject']!r}  "
                   f"layout={got['layout']}  curves={got['count']}", flush=True)
-            if args.calib_sec > 0:
+            # Only promise the calibration that is actually about to happen.
+            # This printed unconditionally for every new sender while the
+            # measurement runs ONCE, for the first sender ever seen. A second
+            # device joining was told "hold still, measuring your neutral pose"
+            # and then silently kept the first one's - the operator sits up
+            # straight, obeys, and is calibrated to somebody else's pose.
+            # Caught when the simulator connected first in a test and the real
+            # phone inherited its neutral, 24 degrees out in pitch.
+            if args.calib_sec > 0 and neutral is None:
                 print(f"hold still and look straight ahead - measuring your "
                       f"neutral pose for {args.calib_sec:.0f}s", flush=True)
+            elif args.calib_sec > 0:
+                print("using the neutral pose measured earlier - run CENTER.bat "
+                      "to learn it again from this device", flush=True)
 
         v = got["values"]
         now = time.time()
@@ -354,6 +392,11 @@ def run_tracker(args):
                                   args.deadzones, args.pitch_down), dest)
         n += 1
         hist["t"].append(now)
+
+        if now - last_status >= STATUS_EVERY:
+            span = max(now - last_status, 1e-6)
+            write_status(n, (n - n_status) / span, neutral is not None, t_start)
+            last_status, n_status = now, n
 
         if now - last >= 3.0:
             # Rate over THIS interval, not since the first frame. A cumulative
@@ -379,6 +422,44 @@ def run_tracker(args):
                          mx * args.deg), flush=True)
             last_stats = now
     return 0
+
+
+def write_status(frames, rate, calibrated, started):
+    """Publish 'the phone is still talking to me' where other tools can see it.
+
+    Written via a temp file and os.replace so a reader never catches a half
+    written file - the wizard polls this twice a second and a torn read would
+    show up as a spurious "phone stopped".
+    """
+    try:
+        tmp = STATUS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"frames": frames, "rate": round(rate, 1),
+                       "calibrated": bool(calibrated),
+                       "wall": time.time(),
+                       "uptime_s": round(time.time() - started, 1)}, f)
+        os.replace(tmp, STATUS_FILE)
+    except OSError:
+        # A status file that cannot be written must never stop the tracking.
+        pass
+
+
+def read_status(path=STATUS_FILE, max_age=2.0):
+    """(state, detail) for anything that needs to know if the phone is live.
+
+    state is one of: 'no-tracker', 'stale', 'live'. Kept here rather than in the
+    wizard so every tool answers the question the same way.
+    """
+    try:
+        with open(path, encoding="utf-8") as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return "no-tracker", {}
+    age = time.time() - s.get("wall", 0)
+    if age > max_age:
+        s["age_s"] = round(age, 1)
+        return "stale", s
+    return "live", s
 
 
 def run_simulate(args):

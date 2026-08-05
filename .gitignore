@@ -44,6 +44,11 @@ webcam_lag.json
 setup_result.json
 *.npz
 
+# Heartbeat from the running tracker. Counts and times only - never an address -
+# but it is per-machine runtime state and has no business in the history.
+status.json
+status.json.tmp
+
 # QA renders of the PDF; the PDF itself ships, its screenshots do not.
 docs/_qa_*.png
 
