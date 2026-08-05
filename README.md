@@ -46,12 +46,22 @@ Windows only. Needs an iPhone/iPad with Face ID (iPhone X or newer).
    Input = `UDP over network` (port 4242), Output = `freetrack 2.0 Enhanced`,
    and **Filter = `Hamilton`**.
 
-   > The filter is not a detail. opentrack ships with `Accela` selected, and
-   > `Accela` costs **63 ms** of added latency against `Hamilton`'s **2.3 ms** —
-   > measured end to end into the freetrack shared memory the game reads,
-   > medians of nine trials. That one dropdown is worth 60 ms, which on a
-   > 60 fps display is nearly four frames. `EWMA` (12.8 ms) is the fallback if
-   > `Hamilton` feels jittery; less latency means less smoothing.
+   > The filter is not a detail, and the size of the head movement changes the
+   > answer by two orders of magnitude. Measured into the freetrack shared
+   > memory the game reads, medians of nine trials:
+   >
+   > | | 40° snap | 3° correction |
+   > |---|---|---|
+   > | `Hamilton` | **2.2 ms** | **2.0 ms** |
+   > | `Accela` (opentrack's default) | 63.5 ms | **368 ms** |
+   >
+   > `Accela` is nonlinear on purpose: it passes big movements and crushes small
+   > ones to kill jitter. Benchmark it with a 40° snap and it looks like a 60 ms
+   > tax. Use it the way a driver actually uses head tracking — small, constant
+   > corrections — and it is **a third of a second behind you**. The single
+   > large-step number in the first version of this table hid that completely.
+   >
+   > `EWMA` (12.8 ms at 40°) is the fallback if `Hamilton` feels jittery.
 2. **Live Link Face** on the phone — Settings → Live Link → Add Target → your
    PC's IP. Keep Capture Mode on **ARKit** (MetaHuman Animator streams
    something else entirely).

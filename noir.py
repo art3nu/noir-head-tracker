@@ -230,8 +230,11 @@ def run_tracker(args):
     calibrated_at = None
     # Rolling window of raw values, so the true range can be REPORTED instead of
     # guessed. This is what settles the degrees-per-unit question.
+    # "t" rides along so the stats window can be reported from real
+    # timestamps. Deriving it as len//60 assumed the phone runs at exactly
+    # 60 fps and mislabels the window the moment it does not.
     hist = {"yaw": deque(maxlen=1800), "pitch": deque(maxlen=1800),
-            "roll": deque(maxlen=1800)}
+            "roll": deque(maxlen=1800), "t": deque(maxlen=1800)}
 
     def pct(seq, p):
         if not seq:
@@ -239,12 +242,7 @@ def run_tracker(args):
         s = sorted(seq)
         return s[min(len(s) - 1, int(len(s) * p))]
 
-    # Rate is counted from the FIRST FRAME, not from startup. Dividing by the
-    # time since launch folds in however long the operator took to pick up the
-    # phone, so a healthy 60 fps stream reported as "33.5/s" and read as a
-    # fault. Measured live on 2026-08-04: the average said 33.5 while the real
-    # instantaneous rate was 60.
-    t_first = None
+    n_last = 0
 
     while True:
         try:
@@ -293,19 +291,25 @@ def run_tracker(args):
 
         tx.sendto(build_opentrack(v, args.deg, neutral, args.limit), dest)
         n += 1
-        if t_first is None:
-            t_first = now
+        hist["t"].append(now)
 
         if now - last >= 3.0:
-            span = max(now - t_first, 1e-6)
-            print(f"{n:6d} frames  {n/span:5.1f}/s   "
+            # Rate over THIS interval, not since the first frame. A cumulative
+            # average is dragged down by every pause - put the phone face-down
+            # for a minute and a healthy 60 fps stream reads 46. Measured that
+            # way during the audit and it looked like a fault. What the operator
+            # needs is "is it flowing right now".
+            span = max(now - last, 1e-6)
+            print(f"{n:6d} frames  {(n-n_last)/span:5.1f}/s   "
                   f"yaw={v[HEAD_YAW]:+.2f} pitch={v[HEAD_PITCH]:+.2f} "
                   f"roll={v[HEAD_ROLL]:+.2f}", flush=True)
             last = now
+            n_last = n
 
         if now - last_stats >= args.stats_sec and len(hist["yaw"]) > 120:
-            print("  range over last %ds - raw units | at %.0f deg/unit:"
-                  % (len(hist["yaw"]) // 60, args.deg), flush=True)
+            window_s = hist["t"][-1] - hist["t"][0] if len(hist["t"]) > 1 else 0.0
+            print("  range over last %.0fs (%d samples) - raw units | at %.0f deg/unit:"
+                  % (window_s, len(hist["yaw"]), args.deg), flush=True)
             for k in ("yaw", "pitch", "roll"):
                 p50, p95, mx = pct(hist[k], 0.5), pct(hist[k], 0.95), max(hist[k])
                 print("    %-5s p50=%.2f p95=%.2f max=%.2f  ->  %4.1f / %4.1f / %4.1f deg"
