@@ -24,33 +24,42 @@ echo.
 echo   SENSITIVITY
 echo   -----------
 echo.
-echo     head turn ^|  1 calm  ^|  2 normal ^|  3 strong ^|  4 extreme
-echo     ----------+----------+-----------+-----------+-----------
-echo        5 deg  ^|     5    ^|      6    ^|      8    ^|     10
-echo       15 deg  ^|    15    ^|     32    ^|     42    ^|     53
-echo       25 deg  ^|    25    ^|     68    ^|     91    ^|    114
+echo     A 20 deg head turn becomes:
 echo.
-echo     1  none      - camera follows your head exactly
-echo     2  normal    - gain 3, expo 1.5
-echo     3  strong    - gain 4, expo 1.5   (small monitor)
-echo     4  extreme   - gain 5, expo 1.5
-echo     5  custom
+echo     1  gain 1     20 deg  - camera follows your head exactly
+echo     2  gain 1.5   30 deg  - a little more reach
+echo     3  gain 2     40 deg  - mirrors and the near pillar
+echo     4  gain 3     60 deg  - far enough to look out a side window
+echo     5  gain 4     80 deg  - a lot; small monitors only
+echo     6  custom
 echo     0  quit
+echo.
+echo     Climb ONE step at a time and drive between them. Nobody can pick
+echo     this from a table - it depends on your monitor, how far away you
+echo     sit and how far you turn your head before the phone loses your face.
 echo.
 set /p pick=  choose:
 
-if "%pick%"=="1" (set G=1 & set E=1   & goto run)
-if "%pick%"=="2" (set G=3 & set E=1.5 & goto run)
-if "%pick%"=="3" (set G=4 & set E=1.5 & goto run)
-if "%pick%"=="4" (set G=5 & set E=1.5 & goto run)
-if "%pick%"=="5" goto custom
+REM  expo stays 1 - linear - for every preset.
+REM
+REM  It used to be 1.5 on everything above "none", which put the gain at the
+REM  edges and left the centre soft. Driven, that reads as not smooth: sluggish
+REM  where you spend most of your time, then a rush at the end. Anyone who
+REM  actually wants a calm centre can set it under custom and feel the
+REM  difference themselves.
+if "%pick%"=="1" (set G=1   & set E=1 & goto run)
+if "%pick%"=="2" (set G=1.5 & set E=1 & goto run)
+if "%pick%"=="3" (set G=2   & set E=1 & goto run)
+if "%pick%"=="4" (set G=3   & set E=1 & goto run)
+if "%pick%"=="5" (set G=4   & set E=1 & goto run)
+if "%pick%"=="6" goto custom
 if "%pick%"=="0" exit /b 0
 goto menu
 
 :custom
 echo.
-set /p G=  gain (1 = none, 3-5 typical):
-set /p E=  expo (1 = even, 1.5 = calm centre):
+set /p G=  gain (1 = none, 2-3 typical):
+set /p E=  expo (1 = even and smooth, above 1 softens the centre):
 goto run
 
 :run
