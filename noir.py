@@ -142,6 +142,31 @@ def parse_livelink(buf):
 
 # --------------------------------------------------------------------------- emit
 
+# A comfortable head turn while still reading the screen. Used as the pivot for
+# --gain and --expo so both knobs mean something physical instead of being
+# abstract multipliers.
+REF_DEG = 30.0
+
+
+def shape(deg_val, gain, expo, ref=REF_DEG):
+    """Amplify head movement into camera movement.
+
+    A monitor is not a windscreen: the operator cannot turn 90 degrees and keep
+    reading it. So a small real turn has to become a large in-game one, which
+    is what `gain` does. `expo` decides WHERE that gain lives - above 1 keeps
+    the centre calm and saves the reach for the edges, which matters because
+    the tracking itself wanders a few degrees at rest and a hot centre turns
+    that wander into a twitching camera.
+
+    gain=1, expo=1 is the identity, so old behaviour is unchanged by default.
+    """
+    if deg_val == 0.0 or (gain == 1.0 and expo == 1.0):
+        return deg_val * gain
+    sign = 1.0 if deg_val > 0 else -1.0
+    x = abs(deg_val) / ref
+    return sign * ref * gain * (x ** expo)
+
+
 def soft_limit(deg, limit):
     """Compress large angles smoothly. Linear near zero, easing toward `limit`."""
     if limit <= 0:
@@ -149,7 +174,8 @@ def soft_limit(deg, limit):
     return limit * math.tanh(deg / limit)
 
 
-def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0, signs=None):
+def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0, signs=None,
+                    gain=1.0, expo=1.0):
     """opentrack "UDP over network" frame: 6 float64, 48 bytes, no header.
 
     FIELD ORDER IS x, y, z, yaw, pitch, roll - TRANSLATION FIRST. The hosted
@@ -187,7 +213,9 @@ def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0, signs=None):
         yaw -= neutral[0]
         pitch -= neutral[1]
         roll -= neutral[2]
-    ang = [signs[0] * yaw * deg, signs[1] * pitch * deg, signs[2] * roll * deg]
+    ang = [shape(signs[0] * yaw * deg, gain, expo),
+           shape(signs[1] * pitch * deg, gain, expo),
+           shape(signs[2] * roll * deg, gain, expo)]
     # Off by default. opentrack has its own curve editor, and that is where the
     # operator is supposed to shape the response - amplifying or compressing in
     # two places at once is how people end up with a camera that snaps and no
@@ -302,7 +330,8 @@ def run_tracker(args):
         hist["pitch"].append(abs(v[HEAD_PITCH] - (neutral[1] if neutral else 0.0)))
         hist["roll"].append(abs(v[HEAD_ROLL] - (neutral[2] if neutral else 0.0)))
 
-        tx.sendto(build_opentrack(v, args.deg, neutral, args.limit, args.signs), dest)
+        tx.sendto(build_opentrack(v, args.deg, neutral, args.limit, args.signs,
+                                  args.gain, args.expo), dest)
         n += 1
         hist["t"].append(now)
 
@@ -433,6 +462,11 @@ def run_selftest():
         "--limit caps": abs(capped[3]) <= 20.0 + 1e-9,
         "soft limit linear near zero": abs(soft_limit(5.0, 50.0) - 5.0) < 0.1,
         "soft limit symmetric": soft_limit(-30.0, 50.0) == -soft_limit(30.0, 50.0),
+        "gain/expo default is identity": abs(shape(12.0, 1.0, 1.0) - 12.0) < 1e-9,
+        "gain 3 triples": abs(shape(10.0, 3.0, 1.0) - 30.0) < 1e-9,
+        "expo>1 calms the centre": shape(3.0, 3.0, 1.6) < shape(3.0, 3.0, 1.0),
+        "expo>1 still reaches at the edge": shape(30.0, 3.0, 1.6) > 30.0,
+        "shaping is symmetric": abs(shape(-9.0, 2.5, 1.4) + shape(9.0, 2.5, 1.4)) < 1e-9,
     }
     bad = [k for k, v in checks.items() if not v]
     print("opentrack packet:", "OK" if not bad else "FAIL " + str(bad))
@@ -453,6 +487,12 @@ def main():
     p.add_argument("--deg", type=float, default=DEG_PER_UNIT,
                    help="degrees per raw unit (default %(default)s); shape the "
                         "response in opentrack's curve editor, not here")
+    p.add_argument("--gain", type=float, default=1.0,
+                   help="how much further the camera turns than your head "
+                        "(1 = same, 3 = three times). Small monitor? try 3")
+    p.add_argument("--expo", type=float, default=1.0,
+                   help="where the gain lives: 1 = evenly, above 1 keeps the "
+                        "centre calm and saves the reach for big turns. try 1.5")
     p.add_argument("--flip-yaw", action="store_true",
                    help="reverse left/right if your phone is placed unusually")
     p.add_argument("--flip-pitch", action="store_true", help="reverse up/down")
