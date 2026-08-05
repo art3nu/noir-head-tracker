@@ -32,3 +32,20 @@ opentrack-*.ini
 *.swp
 .DS_Store
 Thumbs.db
+
+# Runtime output. live.log records the phone's LAN address on connect, so this
+# is not tidiness - it is the difference between publishing a tool and
+# publishing someone's home network.
+live.log
+live.err
+*.log
+*.err
+webcam_lag.json
+setup_result.json
+*.npz
+
+# QA renders of the PDF; the PDF itself ships, its screenshots do not.
+docs/_qa_*.png
+
+# Internal working checklist: Russian, and links into a private vault.
+PHASE1.md

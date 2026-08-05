@@ -25,8 +25,13 @@ import re
 import sys
 
 SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", ".idea", ".vscode"}
+# Extensions this guard reads. It once had no ".log" and no ".err", and a
+# session log carrying the operator's phone at 192.168.x.x was staged for a
+# public repo with the guard reporting "no leaks found". A list of what to
+# check is a list of what to miss; anything textual belongs here.
 SCAN_EXT = {".py", ".md", ".txt", ".json", ".yml", ".yaml", ".bat", ".ps1",
-            ".cfg", ".ini", ".toml", ""}
+            ".cfg", ".ini", ".toml", ".log", ".err", ".out", ".csv", ".html",
+            ".js", ".css", ".xml", ".sh", ""}
 
 DETECTORS = [
     # Windows absolute paths give away the author's drive layout and username.
@@ -79,9 +84,27 @@ def walk(root):
                 yield os.path.join(dirpath, fn)
 
 
+def _ignored(root):
+    """Paths git already ignores. The guard protects what would be COMMITTED;
+    warning about a gitignored session log is noise that trains people to
+    ignore the guard, which is worse than the log."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", root, "status", "--porcelain",
+                              "--ignored", "-z"],
+                             capture_output=True, text=True, timeout=20).stdout
+    except Exception:
+        return set()
+    return {os.path.normpath(os.path.join(root, e[3:]))
+            for e in out.split(chr(0)) if e.startswith("!! ")}
+
+
 def run_scan(root):
     bad = 0
+    skip = _ignored(root)
     for path in walk(root):
+        if os.path.normpath(path) in skip:
+            continue
         try:
             text = open(path, encoding="utf-8", errors="replace").read()
         except OSError:
