@@ -31,12 +31,26 @@ game already knows how to listen to.
 
 **~200 lines of Python between a free app and a free relay.**
 
-## What it does not do
+## Two sources: 3DOF free, 6DOF if you want to lean
 
-**3DOF, not 6DOF.** Live Link Face sends head *rotation* only, never head
-*position*. Turning and tilting your head works. Leaning in to read the
-dashboard, or peeking around a door frame, does not — that is what a real
-TrackIR still buys, and if you need it, buy one.
+| | `noir.py` — Live Link Face | `ifm.py` — iFacialMocap |
+|---|---|---|
+| phone app | **free** (Epic, App Store) | paid, about $8 |
+| turn / tilt your head | yes | yes |
+| **lean in, peek around** | **no** | **yes** |
+
+**Live Link Face carries no head position, and that is not fixable in code.**
+Its packet is exactly 61 floats — 52 blend shapes, three head angles, six eye
+angles — and a capture from a real phone is 312 bytes, which is the header plus
+those 61 and *not one byte more*. There is nowhere for position to hide.
+
+ARKit itself knows where your head is; Epic's app simply does not send it.
+[iFacialMocap](https://www.ifacialmocap.com/) does, in a documented text
+protocol, so `ifm.py` speaks that instead and gives you the lean.
+
+Before buying anything, try
+[HeadLink](https://apps.apple.com/app/id6749456065) — 6DOF straight into
+opentrack with a free 48-hour trial. If it suits you, none of this is needed.
 
 Windows only. Needs an iPhone/iPad with Face ID (iPhone X or newer).
 
