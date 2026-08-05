@@ -5,7 +5,7 @@ asset firewall its sibling project carries. What it DOES need is protection
 against the leak that actually happened there: a real home IP address reaching
 a public repo inside the very file whose job was to prevent that.
 
-Two rules learned from it, both enforced here:
+Three rules learned from it, all enforced here:
 
   1. The guard runs as a pre-commit hook, BEFORE the first `git add`. `git add`
      writes a blob into .git/objects permanently - a later `git reset` leaves it
@@ -16,7 +16,14 @@ Two rules learned from it, both enforced here:
      synthetic. If you ever find yourself pasting a real value in here to "make
      the test realistic", that is the exact mistake this file exists to stop.
 
+  3. WHAT GETS PUBLISHED IS THE HISTORY, NOT THE FOLDER. This guard once read
+     only the working tree and reported "no leaks found" for a repo whose tenth
+     commit still held a session log with a real LAN address - deleting a file
+     adds a commit on top, it does not erase anything. Clean folder, clean
+     `git status`, clean file list on GitHub, leak public. Hence --history.
+
     py tools/check_no_leaks.py            # scan the working tree
+    py tools/check_no_leaks.py --history  # scan every blob in every commit
     py tools/check_no_leaks.py --selftest # prove the detectors still detect
 """
 import argparse
@@ -120,6 +127,64 @@ def run_scan(root):
     return 0
 
 
+def run_history(root):
+    """Scan every blob reachable from every ref - what a clone actually gets.
+
+    Not the same question as run_scan. That one asks "is the folder clean";
+    this asks "is anything I ever committed still readable by whoever clones
+    this", and only the second one matters once the repo is public.
+
+    A hit here is not fixed by deleting the file. It needs the history rewritten
+    (`git filter-branch --index-filter 'git rm --cached --ignore-unmatch PATH'`),
+    the reflog expired, a `gc --prune=now`, and a force push - and even then,
+    only while nobody has forked or cloned it.
+    """
+    import subprocess
+
+    def git(*a):
+        return subprocess.run(["git", "-C", root, *a], capture_output=True,
+                              timeout=180)
+
+    listing = git("rev-list", "--objects", "--all").stdout.decode(
+        "utf-8", "replace")
+    want = {}
+    for line in listing.splitlines():
+        sha, _, path = line.partition(" ")
+        if path and os.path.splitext(path)[1].lower() in SCAN_EXT:
+            want.setdefault(sha, path)
+    if not want:
+        print("history: nothing to scan (no commits?)")
+        return 0
+
+    # One `cat-file --batch` for the lot; a process per blob turns a two-second
+    # check into a minute-long one, and a slow guard gets skipped.
+    proc = subprocess.run(["git", "-C", root, "cat-file", "--batch"],
+                          input="\n".join(want).encode(),
+                          capture_output=True, timeout=300)
+    out, bad, pos = proc.stdout, 0, 0
+    while pos < len(out):
+        nl = out.find(b"\n", pos)
+        if nl < 0:
+            break
+        header = out[pos:nl].decode("utf-8", "replace").split()
+        pos = nl + 1
+        if len(header) < 3 or header[1] != "blob":
+            break
+        sha, size = header[0], int(header[2])
+        body, pos = out[pos:pos + size], pos + size + 1
+        for lineno, name, excerpt in scan_text(body.decode("utf-8", "replace")):
+            print(f"LEAK IN HISTORY  {want[sha]}:{lineno}  [{name}]  {excerpt}")
+            bad += 1
+
+    if bad:
+        print(f"\n{bad} leak(s) in committed history. Deleting the file will "
+              f"NOT remove them - the history must be rewritten.",
+              file=sys.stderr)
+        return 1
+    print(f"history clean ({len(want)} text blob(s) across all commits).")
+    return 0
+
+
 def run_selftest():
     """Prove the detectors still detect, without writing a leak into this file.
 
@@ -165,7 +230,12 @@ def run_selftest():
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--selftest", action="store_true")
+    p.add_argument("--history", action="store_true")
     p.add_argument("--root", default=os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))))
     a = p.parse_args()
-    sys.exit(run_selftest() if a.selftest else run_scan(a.root))
+    if a.selftest:
+        sys.exit(run_selftest())
+    if a.history:
+        sys.exit(run_history(a.root))
+    sys.exit(run_scan(a.root))
