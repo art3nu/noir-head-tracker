@@ -9,10 +9,12 @@ part you don't need.*
 Turn your head, the camera in the game turns with you — American Truck
 Simulator, ETS2, DCS, MSFS, anything that speaks TrackIR or FreeTrack.
 
-> ### ⚠️ Status: not yet validated on live hardware
-> The wire format is proven by tests (see below). What has **not** happened yet
-> is a person sitting in front of a real phone with a real game running. Until
-> that is done and the numbers are published here, treat this as unfinished.
+> ### Status: driven, in a cab, by a person
+> Set up, calibrated and played in American Truck Simulator. What is **not**
+> claimed here is a latency figure: five attempts to measure it with a webcam
+> all had error bars wider than the answer, and the honest summary is *"the
+> author drives with it and finds it fine"*, not a number. See
+> [Latency, honestly](#latency-honestly).
 
 ---
 
@@ -52,7 +54,10 @@ Before buying anything, try
 [HeadLink](https://apps.apple.com/app/id6749456065) — 6DOF straight into
 opentrack with a free 48-hour trial. If it suits you, none of this is needed.
 
-Windows only. Needs an iPhone/iPad with Face ID (iPhone X or newer).
+Windows only on the PC side. The phone can be an **iPhone X or newer**, or —
+since June 2025 — an **Android** with Snapdragon 8 Gen 1 or later, which
+includes the Samsung S23 Ultra, S24 and S24 Ultra. Epic put Live Link Face on
+Google Play, so this is no longer an Apple-only trick.
 
 ## Setup
 
@@ -110,9 +115,45 @@ networks do not).
 | Flag | What it does |
 |---|---|
 | `--calib-sec 3` | learn your resting pose. Recommended, off by default |
+| `--gain N` | how much further the camera turns than your head |
+| `--expo N` | above 1 keeps the centre calm, saves the reach for big turns |
+| `--pitch-gain N` | **up/down only.** ARKit reports far less pitch than yaw |
+| `--pitch-down N` | extra multiplier for looking DOWN only |
+| `--deadzone N` | degrees to ignore, so gain does not amplify the wander |
 | `--deg N` | degrees per raw unit (default 45) |
-| `--limit N` | soft-limit the angles. Off by default, on purpose |
 | `--stats-sec N` | print your measured range every N seconds |
+
+**Pitch needs its own numbers, and the data says why.** Measured over 30 s of
+normal driving on a real rig: yaw moved through 25°, pitch through barely 9°.
+A head simply does not tip as far as it turns, and ARKit reports even less of
+what it does. With one gain for all three axes, looking down never reaches the
+dashboard. A working starting point:
+
+```
+py noir.py --calib-sec 4 --gain 4 --expo 1.5 --pitch-gain 5 --pitch-down 1.6 --deadzone 1.5
+```
+
+`--deadzone` matters more than it looks: the tracking wanders a couple of
+degrees even when you sit perfectly still, and gain multiplies that wander as
+faithfully as it multiplies a real turn.
+
+## Latency, honestly
+
+Not measured to a standard worth quoting. Five attempts with the built-in
+webcam produced 175, 213 and 226 ms, plus two runs discarded for method
+errors — but each attempt needed a correction for the webcam's own lag that
+was larger than the signal being measured, so none of them is rigorous.
+
+What **is** solid: this program's own share is **2.2 ms**, measured into the
+freetrack shared memory a game reads. Everything else is ARKit on the phone and
+the network, and published figures for ARKit put movement-to-pose around
+140 ms. So the honest position is: the delay is real, it belongs to the phone,
+and no amount of code here will change it.
+
+Whether that is acceptable is a question about you, not about a number. It was
+acceptable to the author, in a truck, on a small monitor. If you need certainty,
+film your head and the monitor with a *single* second camera and count frames:
+one lens sees both events, so its own lag cancels and no correction is needed.
 
 Shape the *response curve* in opentrack, not here. NoIR deliberately sends
 honest degrees — amplifying in two places at once is how you end up with a

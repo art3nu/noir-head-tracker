@@ -148,7 +148,7 @@ def parse_livelink(buf):
 REF_DEG = 30.0
 
 
-def shape(deg_val, gain, expo, ref=REF_DEG):
+def shape(deg_val, gain, expo, ref=REF_DEG, deadzone=0.0, extra_neg=1.0):
     """Amplify head movement into camera movement.
 
     A monitor is not a windscreen: the operator cannot turn 90 degrees and keep
@@ -160,11 +160,26 @@ def shape(deg_val, gain, expo, ref=REF_DEG):
 
     gain=1, expo=1 is the identity, so old behaviour is unchanged by default.
     """
-    if deg_val == 0.0 or (gain == 1.0 and expo == 1.0):
-        return deg_val * gain
+    # Deadzone first: the tracking wanders a few degrees at rest, and gain
+    # multiplies that wander as faithfully as it multiplies a real turn. A
+    # couple of degrees of nothing is cheaper than a twitching camera.
+    if deadzone > 0.0:
+        a = abs(deg_val)
+        if a <= deadzone:
+            return 0.0
+        deg_val = math.copysign(a - deadzone, deg_val)
+
+    if deg_val == 0.0:
+        return 0.0
     sign = 1.0 if deg_val > 0 else -1.0
+    # extra_neg exists for pitch: a head tips DOWN far less comfortably than it
+    # tips up, and ARKit reports less of it, so the down half needs its own
+    # multiplier or the dashboard stays out of reach.
+    g = gain * (extra_neg if deg_val < 0 else 1.0)
+    if g == 1.0 and expo == 1.0:
+        return deg_val
     x = abs(deg_val) / ref
-    return sign * ref * gain * (x ** expo)
+    return sign * ref * g * (x ** expo)
 
 
 def soft_limit(deg, limit):
@@ -175,7 +190,8 @@ def soft_limit(deg, limit):
 
 
 def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0, signs=None,
-                    gain=1.0, expo=1.0):
+                    gain=1.0, expo=1.0, gains=None, expos=None,
+                    deadzones=(0.0, 0.0, 0.0), pitch_down=1.0):
     """opentrack "UDP over network" frame: 6 float64, 48 bytes, no header.
 
     FIELD ORDER IS x, y, z, yaw, pitch, roll - TRANSLATION FIRST. The hosted
@@ -213,9 +229,12 @@ def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0, signs=None,
         yaw -= neutral[0]
         pitch -= neutral[1]
         roll -= neutral[2]
-    ang = [shape(signs[0] * yaw * deg, gain, expo),
-           shape(signs[1] * pitch * deg, gain, expo),
-           shape(signs[2] * roll * deg, gain, expo)]
+    gy, gp, gr = gains if gains else (gain, gain, gain)
+    ey, ep, er = expos if expos else (expo, expo, expo)
+    ang = [shape(signs[0] * yaw * deg, gy, ey, deadzone=deadzones[0]),
+           shape(signs[1] * pitch * deg, gp, ep, deadzone=deadzones[1],
+                 extra_neg=pitch_down),
+           shape(signs[2] * roll * deg, gr, er, deadzone=deadzones[2])]
     # Off by default. opentrack has its own curve editor, and that is where the
     # operator is supposed to shape the response - amplifying or compressing in
     # two places at once is how people end up with a camera that snaps and no
@@ -331,7 +350,8 @@ def run_tracker(args):
         hist["roll"].append(abs(v[HEAD_ROLL] - (neutral[2] if neutral else 0.0)))
 
         tx.sendto(build_opentrack(v, args.deg, neutral, args.limit, args.signs,
-                                  args.gain, args.expo), dest)
+                                  args.gain, args.expo, args.gains, args.expos,
+                                  args.deadzones, args.pitch_down), dest)
         n += 1
         hist["t"].append(now)
 
@@ -467,6 +487,12 @@ def run_selftest():
         "expo>1 calms the centre": shape(3.0, 3.0, 1.6) < shape(3.0, 3.0, 1.0),
         "expo>1 still reaches at the edge": shape(30.0, 3.0, 1.6) > 30.0,
         "shaping is symmetric": abs(shape(-9.0, 2.5, 1.4) + shape(9.0, 2.5, 1.4)) < 1e-9,
+        "deadzone silences small wander": shape(1.2, 4.0, 1.5, deadzone=1.5) == 0.0,
+        "deadzone lets a real turn through": shape(12.0, 4.0, 1.5, deadzone=1.5) > 5.0,
+        "pitch-down reaches further": abs(shape(-10.0, 3.0, 1.0, extra_neg=2.0)) >
+                                      abs(shape(10.0, 3.0, 1.0, extra_neg=2.0)),
+        "pitch-down leaves up alone": abs(shape(10.0, 3.0, 1.0, extra_neg=2.0) -
+                                          shape(10.0, 3.0, 1.0)) < 1e-9,
     }
     bad = [k for k, v in checks.items() if not v]
     print("opentrack packet:", "OK" if not bad else "FAIL " + str(bad))
@@ -493,6 +519,15 @@ def main():
     p.add_argument("--expo", type=float, default=1.0,
                    help="where the gain lives: 1 = evenly, above 1 keeps the "
                         "centre calm and saves the reach for big turns. try 1.5")
+    p.add_argument("--pitch-gain", type=float, default=None,
+                   help="override --gain for up/down only. ARKit reports far "
+                        "less pitch than yaw, so this usually wants to be higher")
+    p.add_argument("--pitch-down", type=float, default=1.0,
+                   help="extra multiplier for looking DOWN only. A head tips "
+                        "down less comfortably than up; 1.5-2 reaches the dash")
+    p.add_argument("--deadzone", type=float, default=0.0,
+                   help="degrees of head movement to ignore, kills the wander "
+                        "that gain would otherwise amplify. try 1.5")
     p.add_argument("--flip-yaw", action="store_true",
                    help="reverse left/right if your phone is placed unusually")
     p.add_argument("--flip-pitch", action="store_true", help="reverse up/down")
@@ -514,6 +549,9 @@ def main():
     p.add_argument("--seconds", type=float, default=30.0)
     a = p.parse_args()
 
+    a.gains = (a.gain, a.pitch_gain if a.pitch_gain is not None else a.gain, a.gain)
+    a.expos = (a.expo, a.expo, a.expo)
+    a.deadzones = (a.deadzone, a.deadzone, a.deadzone)
     a.signs = (SIGNS[0] * (-1 if a.flip_yaw else 1),
                SIGNS[1] * (-1 if a.flip_pitch else 1),
                SIGNS[2] * (-1 if a.flip_roll else 1))
