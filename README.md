@@ -43,7 +43,15 @@ Windows only. Needs an iPhone/iPad with Face ID (iPhone X or newer).
 ## Setup
 
 1. **opentrack** — install it, then set
-   Input = `UDP over network` (port 4242), Output = `freetrack 2.0 Enhanced`.
+   Input = `UDP over network` (port 4242), Output = `freetrack 2.0 Enhanced`,
+   and **Filter = `Hamilton`**.
+
+   > The filter is not a detail. opentrack ships with `Accela` selected, and
+   > `Accela` costs **63 ms** of added latency against `Hamilton`'s **2.3 ms** —
+   > measured end to end into the freetrack shared memory the game reads,
+   > medians of nine trials. That one dropdown is worth 60 ms, which on a
+   > 60 fps display is nearly four frames. `EWMA` (12.8 ms) is the fallback if
+   > `Hamilton` feels jittery; less latency means less smoothing.
 2. **Live Link Face** on the phone — Settings → Live Link → Add Target → your
    PC's IP. Keep Capture Mode on **ARKit** (MetaHuman Animator streams
    something else entirely).
