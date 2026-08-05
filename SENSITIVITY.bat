@@ -62,7 +62,13 @@ pause >nul
 
 powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*noir.py*' -and $_.Name -like 'python*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
 timeout /t 2 /nobreak >nul
-start "" /b %PY% -u noir.py --calib-sec 4 --stats-sec 30 --gain %G% --expo %E% > live.log 2>&1
+REM  --save writes settings.json, so START.bat and CENTER.bat pick this up too.
+REM  Without it each launcher passed its own subset of flags and quietly undid
+REM  the others: re-centring reset the sensitivity to 1, and nothing at all
+REM  survived a reboot. Only gain and expo are named here - pitch-gain,
+REM  pitch-down and deadzone now come from the saved file instead of being
+REM  dropped on the floor.
+start "" /b %PY% -u noir.py --calib-sec 4 --stats-sec 30 --gain %G% --expo %E% --save > live.log 2>&1
 timeout /t 9 /nobreak >nul
 
 findstr /C:"neutral pose" live.log >nul

@@ -58,6 +58,20 @@ STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "status.json")
 STATUS_EVERY = 0.25
 
+# Where the tuning lives between runs.
+#
+# There are four ways to start this - START.bat, CENTER.bat, SENSITIVITY.bat and
+# the setup wizard - and each used to pass its own subset of flags, so every one
+# silently threw away what the others had set. Re-centring reset the sensitivity
+# to 1. Tuning the sensitivity dropped the pitch settings. Nothing survived a
+# reboot. From the driver's seat that reads as "it keeps un-fixing itself".
+#
+# One file, loaded as argparse DEFAULTS so an explicit flag still wins.
+SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "settings.json")
+SAVED_KEYS = ("gain", "expo", "pitch_gain", "pitch_down", "deadzone",
+              "flip_yaw", "flip_pitch", "flip_roll", "deg", "limit")
+
 # Live Link Face sends head rotation as a normalised -1..1 value. What that maps
 # to in degrees is NOT reliably documented anywhere: the one source claiming
 # +-90 deg was flagged as weak, and the only public relay uses 45 with no
@@ -462,6 +476,25 @@ def read_status(path=STATUS_FILE, max_age=2.0):
     return "live", s
 
 
+def load_settings(path=SETTINGS_FILE):
+    """Saved tuning, or {} - a missing or broken file must never block startup."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {k: s[k] for k in SAVED_KEYS if k in s}
+
+
+def save_settings(args, path=SETTINGS_FILE):
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({k: getattr(args, k) for k in SAVED_KEYS}, f, indent=2)
+        return True
+    except OSError:
+        return False
+
+
 def run_simulate(args):
     """Pretend to be the iPhone so the rest of the chain can be tested.
 
@@ -628,7 +661,18 @@ def main():
     p.add_argument("--layout", default="A", choices=["A", "B"])
     p.add_argument("--fps", type=float, default=60.0)
     p.add_argument("--seconds", type=float, default=30.0)
+    p.add_argument("--save", action="store_true",
+                   help="remember this tuning, so every shortcut uses it")
+    p.add_argument("--no-settings", action="store_true",
+                   help="ignore the saved tuning for this run")
+
+    # Saved tuning becomes the DEFAULTS, so an explicit flag still overrides it
+    # and --help keeps showing what is really in force.
+    saved = {} if "--no-settings" in sys.argv else load_settings()
+    if saved:
+        p.set_defaults(**saved)
     a = p.parse_args()
+    a.settings_loaded = bool(saved)
 
     a.gains = (a.gain, a.pitch_gain if a.pitch_gain is not None else a.gain, a.gain)
     a.expos = (a.expo, a.expo, a.expo)
@@ -643,6 +687,15 @@ def main():
         return run_simulate(a)
     if a.dump:
         return run_dump(a)
+    if a.save:
+        print("saved this tuning:" if save_settings(a) else
+              "could not write settings - running anyway")
+        for k in SAVED_KEYS:
+            print(f"    {k.replace('_', '-'):<11} {getattr(a, k)}")
+    elif a.settings_loaded:
+        print(f"using your saved tuning: gain={a.gain} expo={a.expo} "
+              f"pitch-gain={a.gains[1]} pitch-down={a.pitch_down} "
+              f"deadzone={a.deadzone}")
     return run_tracker(a)
 
 

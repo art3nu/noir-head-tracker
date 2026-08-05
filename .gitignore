@@ -49,6 +49,10 @@ setup_result.json
 status.json
 status.json.tmp
 
+# Saved tuning. Per-machine, per-monitor, per-person - a shipped one would be
+# somebody else's sensitivity silently overriding the defaults on first run.
+settings.json
+
 # QA renders of the PDF; the PDF itself ships, its screenshots do not.
 docs/_qa_*.png
 

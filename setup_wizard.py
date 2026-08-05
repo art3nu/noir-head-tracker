@@ -203,8 +203,10 @@ def step3_centre(gain_args):
                    capture_output=True)
     time.sleep(2)
     log = os.path.join(HERE, "live.log")
+    # --save: the wizard's profile has to outlive this window, or the next
+    # double-click on "start" or "re-centre" silently reverts to gain 1.
     cmd = ("Start-Process -FilePath 'py' -ArgumentList "
-           "'-u','noir.py','--calib-sec','4','--stats-sec','60'," + gain_args +
+           "'-u','noir.py','--save','--calib-sec','4','--stats-sec','60'," + gain_args +
            f" -RedirectStandardOutput '{log}' -RedirectStandardError "
            f"'{os.path.join(HERE, 'live.err')}' -WindowStyle Hidden")
     subprocess.run(["powershell", "-NoProfile", "-Command", cmd],
@@ -253,6 +255,21 @@ def step5_axes(m):
     return flips
 
 
+# The tuning the wizard starts from.
+#
+# 1:1 and linear, deliberately. This used to read gain 4, expo 1.5, pitch-gain
+# 5, deadzone 1.5 - a profile that had been invented, never confirmed in a game,
+# and then written in here as the default. Driven, it was "way too much, and it
+# should be smooth": gain 4 with expo 1.5 amplifies non-linearly, and a deadzone
+# makes the camera sit dead still and then jump, which is the opposite of
+# smooth. Plain 1:1 is the setting the operator actually called a win.
+#
+# Sensitivity is a preference, not a fact, so it belongs behind SENSITIVITY.bat
+# where someone chooses it and sees the result - not baked in here as if it
+# were measured.
+BASE_PROFILE = "'--gain','1','--expo','1'"
+
+
 def main():
     try:
         return _main()
@@ -266,7 +283,7 @@ def main():
 
 
 def _main():
-    gain_args = "'--gain','4','--expo','1.5','--pitch-gain','5','--pitch-down','1.6','--deadzone','1.5'"
+    gain_args = BASE_PROFILE
     say("=" * 62)
     say("  HEAD TRACKING - SETUP")
     say("=" * 62)
