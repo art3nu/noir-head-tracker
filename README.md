@@ -61,6 +61,18 @@ Google Play, so this is no longer an Apple-only trick.
 
 ## Setup
 
+**Double-click `install.bat`.** It checks what is missing, runs the self-test and
+puts four shortcuts on your Desktop. No administrator rights, nothing
+system-wide, nothing but shortcuts you can delete.
+
+Then start with **Head tracking – SETUP**. It measures where your phone is
+placed *before* anything else and refuses to continue if the phone cannot see
+your face well enough — because that is the failure that no later setting can
+make up for. Printable one-page guide with the diagram:
+**[docs/phone-placement.pdf](docs/phone-placement.pdf)**.
+
+<details><summary>Doing it by hand instead</summary>
+
 1. **opentrack** — install it, then set
    Input = `UDP over network` (port 4242), Output = `freetrack 2.0 Enhanced`,
    and **Filter = `Hamilton`**.
@@ -93,6 +105,11 @@ Google Play, so this is no longer an Apple-only trick.
 4. Press **Start** in opentrack. The octopus should follow your head.
 5. Launch the game. In ETS2/ATS, head tracking is on by default once opentrack
    is running.
+
+</details>
+
+> **Order matters.** The game hooks opentrack when the GAME starts. Phone first,
+> then the tracker, then opentrack's Start, and only then the game.
 
 **Put the phone IN FRONT of you** — under or over the monitor, lens on your
 face. Not off to one side. Measured on a real rig: moved from beside the

@@ -1,0 +1,137 @@
+<meta charset="utf-8">
+<title>Where to put the phone</title>
+<style>
+  @page { size: A4 portrait; margin: 14mm 14mm 12mm; }
+  * { box-sizing: border-box; }
+  body { font: 11pt/1.5 "Segoe UI", Arial, sans-serif; color: #1b1f24; margin: 0; }
+  h1 { font-size: 21pt; margin: 0 0 2mm; letter-spacing: -.01em; }
+  .sub { color: #5a6472; font-size: 10.5pt; margin: 0 0 7mm; }
+  h2 { font-size: 12.5pt; margin: 7mm 0 2.5mm; padding-bottom: 1.5mm;
+       border-bottom: 1.5px solid #d7dce2; }
+  .row { display: flex; gap: 6mm; }
+  .col { flex: 1; }
+  .card { border: 1.5px solid #d7dce2; border-radius: 3mm; padding: 4mm; }
+  .good { border-color: #2e7d4f; background: #f2fbf6; }
+  .bad  { border-color: #b3392f; background: #fdf4f3; }
+  .tag { font-weight: 700; font-size: 10pt; letter-spacing: .06em;
+         text-transform: uppercase; margin-bottom: 2mm; }
+  .good .tag { color: #2e7d4f; }
+  .bad  .tag { color: #b3392f; }
+  svg { display: block; width: 100%; height: auto; }
+  ul { margin: 2mm 0 0; padding-left: 5mm; }
+  li { margin-bottom: 1.5mm; }
+  .num { display: flex; gap: 3mm; margin-bottom: 3mm; align-items: flex-start; }
+  .num > b { flex: 0 0 7mm; height: 7mm; border-radius: 50%; background: #1b1f24;
+           color: #fff; font-size: 10pt; display: flex; align-items: center;
+           justify-content: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+  th, td { text-align: left; padding: 1.8mm 2mm; border-bottom: 1px solid #e3e7ec; }
+  th { color: #5a6472; font-weight: 600; font-size: 9pt; text-transform: uppercase;
+       letter-spacing: .04em; }
+  td.n { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .ok { color: #2e7d4f; } .no { color: #b3392f; }
+  .note { background: #f6f8fa; border-left: 3px solid #8a95a3; padding: 3mm 4mm;
+          font-size: 10pt; margin-top: 4mm; }
+  footer { margin-top: 7mm; padding-top: 3mm; border-top: 1px solid #e3e7ec;
+           color: #78828f; font-size: 9pt; display: flex; justify-content: space-between; }
+</style>
+
+<h1>Where to put the phone</h1>
+<p class="sub">The one thing that decides whether head tracking works. Everything
+else is a setting; this is geometry.</p>
+
+<div class="row">
+  <div class="col card good">
+    <div class="tag">Do this</div>
+    <svg viewBox="0 0 260 170">
+      <rect x="60" y="12" width="140" height="72" rx="4" fill="#dfe6ee" stroke="#8a95a3" stroke-width="2"/>
+      <text x="130" y="54" text-anchor="middle" font-size="12" fill="#5a6472">monitor</text>
+      <rect x="112" y="88" width="36" height="20" rx="3" fill="#2e7d4f"/>
+      <text x="130" y="102" text-anchor="middle" font-size="9" fill="#fff" font-weight="bold">phone</text>
+      <circle cx="130" cy="146" r="15" fill="#c9d3de" stroke="#5a6472" stroke-width="2"/>
+      <text x="130" y="150" text-anchor="middle" font-size="9" fill="#1b1f24">you</text>
+      <path d="M130 131 L130 112" stroke="#2e7d4f" stroke-width="2.5" marker-end="url(#a)"/>
+      <defs><marker id="a" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+        <path d="M0 0 L7 3.5 L0 7 z" fill="#2e7d4f"/></marker></defs>
+    </svg>
+    <ul>
+      <li>Centred, just <b>below or above</b> the screen</li>
+      <li>Lens pointed <b>straight at your face</b></li>
+      <li>About an <b>arm's length</b> away</li>
+      <li>Light <b>on your face</b>, not behind you</li>
+    </ul>
+  </div>
+
+  <div class="col card bad">
+    <div class="tag">Not this</div>
+    <svg viewBox="0 0 260 170">
+      <rect x="60" y="12" width="140" height="72" rx="4" fill="#dfe6ee" stroke="#8a95a3" stroke-width="2"/>
+      <text x="130" y="54" text-anchor="middle" font-size="12" fill="#5a6472">monitor</text>
+      <rect x="8" y="96" width="36" height="20" rx="3" fill="#b3392f"/>
+      <text x="26" y="110" text-anchor="middle" font-size="9" fill="#fff" font-weight="bold">phone</text>
+      <circle cx="130" cy="146" r="15" fill="#c9d3de" stroke="#5a6472" stroke-width="2"/>
+      <text x="130" y="150" text-anchor="middle" font-size="9" fill="#1b1f24">you</text>
+      <path d="M116 140 L48 116" stroke="#b3392f" stroke-width="2.5" stroke-dasharray="4 3" marker-end="url(#b)"/>
+      <defs><marker id="b" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+        <path d="M0 0 L7 3.5 L0 7 z" fill="#b3392f"/></marker></defs>
+      <text x="130" y="168" text-anchor="middle" font-size="9" fill="#b3392f">face seen at a steep angle</text>
+    </svg>
+    <ul>
+      <li>Off to one side of the desk</li>
+      <li>On a tripod beside the monitor</li>
+      <li>Behind you, or above head height</li>
+      <li>Window or lamp <b>behind</b> your head</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Why it matters this much — measured, not asserted</h2>
+<p>Same person, same room, same software. Only the phone moved. The number is
+how far the reading drifts <b>while sitting perfectly still</b>:</p>
+<table>
+  <tr><th>Phone position</th><th>Left/right</th><th>Up/down</th><th>Tilt</th><th>Verdict</th></tr>
+  <tr><td>Beside the monitor, on a tripod</td>
+      <td class="n no">74&deg;</td><td class="n no">27&deg;</td><td class="n no">79&deg;</td>
+      <td class="no">unusable</td></tr>
+  <tr><td>Directly in front of the face</td>
+      <td class="n ok">7&deg;</td><td class="n ok">5&deg;</td><td class="n ok">9&deg;</td>
+      <td class="ok">good</td></tr>
+</table>
+
+<div class="note">
+  <b>Re-centring will not fix a badly placed phone.</b> Calibration subtracts a
+  <i>constant</i> offset. A phone that cannot see your face properly produces a
+  <i>moving</i> one. From the driver's seat both look the same — the camera sits
+  somewhere wrong — so people re-centre again and again and never get anywhere.
+  Fix the placement first.
+</div>
+
+<h2>Setting up, in order</h2>
+<div class="num"><b>1</b><div>Put the phone in front of you as shown above, on a
+  stand, plugged in. Face tracking drains and warms a phone quickly.</div></div>
+<div class="num"><b>2</b><div>Open <b>Live Link Face</b>, add this PC as a Target,
+  set Capture Mode to <b>ARKit</b>. Leave the app on screen.</div></div>
+<div class="num"><b>3</b><div>Open <b>opentrack</b>: Input <b>UDP over network</b>,
+  Output <b>freetrack 2.0 Enhanced</b>, Filter <b>Hamilton</b>. Press Start.</div></div>
+<div class="num"><b>4</b><div>Double-click <b>Head tracking &ndash; SETUP</b>. It
+  measures your placement before anything else and refuses to continue if the
+  phone cannot see you well enough.</div></div>
+<div class="num"><b>5</b><div>Start the game. Moved the phone since? Run SETUP
+  again &mdash; placement is what breaks first.</div></div>
+
+<h2>If something is wrong</h2>
+<table>
+  <tr><th>What you see</th><th>What it usually is</th></tr>
+  <tr><td>Camera twitches while you sit still</td>
+      <td>Phone too far to one side, or your face is lit from behind</td></tr>
+  <tr><td>Camera rests off to one side</td>
+      <td>Re-centre &mdash; but only after the twitching is gone</td></tr>
+  <tr><td>Cannot look down far enough</td>
+      <td>Normal: a head tips down less than it turns. Raise <code>--pitch-down</code></td></tr>
+  <tr><td>Turning right moves the view left</td>
+      <td>Run SETUP; it asks about each axis and prints the flag to add</td></tr>
+  <tr><td>Nothing arrives at all</td>
+      <td>Windows Firewall blocking Python, or phone on a different Wi-Fi</td></tr>
+</table>
+
+<footer><span>noir-head-tracker &mdash; free, MIT</span><span>github.com/art3nu</span></footer>
