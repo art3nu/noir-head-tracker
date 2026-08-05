@@ -55,6 +55,11 @@ DEG_PER_UNIT = 45.0
 N_ARKIT = 52
 HEAD_YAW, HEAD_PITCH, HEAD_ROLL = 52, 53, 54
 
+# Per-axis sign, yaw/pitch/roll. Measured in a cab, not derived: with the phone
+# in front of the operator these make "head right" turn the view right and
+# "look up" look up. Override per axis with --flip-*.
+SIGNS = (-1.0, +1.0, +1.0)
+
 
 # --------------------------------------------------------------------------- parse
 #
@@ -144,7 +149,7 @@ def soft_limit(deg, limit):
     return limit * math.tanh(deg / limit)
 
 
-def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0):
+def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0, signs=None):
     """opentrack "UDP over network" frame: 6 float64, 48 bytes, no header.
 
     FIELD ORDER IS x, y, z, yaw, pitch, roll - TRANSLATION FIRST. The hosted
@@ -164,17 +169,25 @@ def build_opentrack(v, deg=DEG_PER_UNIT, neutral=None, limit=0.0):
 
     Translation is always zero: Live Link Face carries no head position. 3DOF.
 
-    Signs are a physical question no self-test can answer. If an axis runs
-    backwards in your game, tick Invert for it in opentrack's Mapping tab.
-    That is the supported fix; do not patch it here, or it will be wrong for
-    the next person's setup.
+    SIGNS. The defaults below are not a guess; they were settled in a truck cab
+    on 2026-08-04 with the phone in the documented place - in front of the
+    operator, lens on the face. With the first-written signs, turning the head
+    right swung the camera left and looking up looked down. Both are flipped
+    here, so a fresh install points the right way.
+
+    Change them with --flip-yaw / --flip-pitch / --flip-roll if your phone sits
+    somewhere unusual (upside down in a clamp, off to one side). opentrack of
+    this version has no per-axis Invert checkbox to fall back on - the main
+    window offers only Mirror - so the sign has to live here.
     """
+    if signs is None:
+        signs = SIGNS
     yaw, pitch, roll = v[HEAD_YAW], v[HEAD_PITCH], v[HEAD_ROLL]
     if neutral:
         yaw -= neutral[0]
         pitch -= neutral[1]
         roll -= neutral[2]
-    ang = [yaw * deg, -pitch * deg, roll * deg]
+    ang = [signs[0] * yaw * deg, signs[1] * pitch * deg, signs[2] * roll * deg]
     # Off by default. opentrack has its own curve editor, and that is where the
     # operator is supposed to shape the response - amplifying or compressing in
     # two places at once is how people end up with a camera that snaps and no
@@ -289,7 +302,7 @@ def run_tracker(args):
         hist["pitch"].append(abs(v[HEAD_PITCH] - (neutral[1] if neutral else 0.0)))
         hist["roll"].append(abs(v[HEAD_ROLL] - (neutral[2] if neutral else 0.0)))
 
-        tx.sendto(build_opentrack(v, args.deg, neutral, args.limit), dest)
+        tx.sendto(build_opentrack(v, args.deg, neutral, args.limit, args.signs), dest)
         n += 1
         hist["t"].append(now)
 
@@ -411,10 +424,12 @@ def run_selftest():
         "48 bytes": len(pkt) == 48,
         "translation zero (no head position in Live Link)": (x, y, z) == (0.0, 0.0, 0.0),
         "angles at indices 3..5, not 0..2": (yaw, pitch, roll) != (0.0, 0.0, 0.0),
-        "yaw = (0.50-0.10)*10": abs(yaw - 4.0) < 1e-9,
-        "pitch inverted": abs(pitch - (-2.5)) < 1e-9,
-        "roll = -0.125*10": abs(roll - (-1.25)) < 1e-9,
-        "no soft limit by default": abs(wide[3] - 500.0) < 1e-9,
+        "yaw negated: -(0.50-0.10)*10": abs(yaw - (-4.0)) < 1e-9,
+        "pitch positive: +0.25*10": abs(pitch - 2.5) < 1e-9,
+        "roll positive: -0.125*10": abs(roll - (-1.25)) < 1e-9,
+        "--flip-yaw reverses it": abs(struct.unpack("<6d", build_opentrack(
+            ov, deg=10.0, neutral=(0.1, 0.0, 0.0), signs=(1.0, 1.0, 1.0)))[3] - 4.0) < 1e-9,
+        "no soft limit by default": abs(abs(wide[3]) - 500.0) < 1e-9,
         "--limit caps": abs(capped[3]) <= 20.0 + 1e-9,
         "soft limit linear near zero": abs(soft_limit(5.0, 50.0) - 5.0) < 0.1,
         "soft limit symmetric": soft_limit(-30.0, 50.0) == -soft_limit(30.0, 50.0),
@@ -438,6 +453,10 @@ def main():
     p.add_argument("--deg", type=float, default=DEG_PER_UNIT,
                    help="degrees per raw unit (default %(default)s); shape the "
                         "response in opentrack's curve editor, not here")
+    p.add_argument("--flip-yaw", action="store_true",
+                   help="reverse left/right if your phone is placed unusually")
+    p.add_argument("--flip-pitch", action="store_true", help="reverse up/down")
+    p.add_argument("--flip-roll", action="store_true", help="reverse head tilt")
     p.add_argument("--limit", type=float, default=0.0,
                    help="soft-limit angles at this many degrees; 0 = off, which "
                         "is what you want unless a game clamps badly")
@@ -454,6 +473,10 @@ def main():
     p.add_argument("--fps", type=float, default=60.0)
     p.add_argument("--seconds", type=float, default=30.0)
     a = p.parse_args()
+
+    a.signs = (SIGNS[0] * (-1 if a.flip_yaw else 1),
+               SIGNS[1] * (-1 if a.flip_pitch else 1),
+               SIGNS[2] * (-1 if a.flip_roll else 1))
 
     if a.selftest:
         return run_selftest()

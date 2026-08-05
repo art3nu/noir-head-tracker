@@ -75,9 +75,16 @@ Windows only. Needs an iPhone/iPad with Face ID (iPhone X or newer).
 5. Launch the game. In ETS2/ATS, head tracking is on by default once opentrack
    is running.
 
-**If an axis moves the wrong way**, tick `Invert` for it in opentrack's
-*Mapping* tab. That is the supported fix — the correct sign depends on your
-phone's placement, and no amount of code can guess it.
+**Put the phone IN FRONT of you** — under or over the monitor, lens on your
+face. Not off to one side. Measured on a real rig: moved from beside the
+monitor to in front of it, the reading at rest went from **74° of wander to
+7°**. Calibration removes a constant offset; it cannot remove wander, and from
+the driver's seat the two look identical.
+
+**If an axis still runs backwards**, use `--flip-yaw`, `--flip-pitch` or
+`--flip-roll`. The defaults are correct for the placement above — settled in a
+truck cab, not derived — and this version of opentrack has no per-axis Invert
+checkbox to fall back on.
 
 **If nothing arrives**, run `py noir.py --dump`. Ninety percent of the time it
 is Windows Firewall blocking Python, or the phone being on a different Wi-Fi
